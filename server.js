@@ -142,6 +142,21 @@ function generateLevel(seed) {
   return { blocks, spawn: { x: WORLD_X / 2 + 0.5, y: GROUND + 1, z: WORLD_Z / 2 + 0.5 } };
 }
 
+// Charge utile du monde : les clients ClassiCube attendent un en-tete u32
+// big-endian (= nombre de blocs) suivi des blocs bruts, le tout gzippe.
+// (Sans cet en-tete, le client prend les 4 premiers blocs pour une taille
+// absurde et le monde arrive vide.)
+function levelPayload(blocks) {
+  const out = new Uint8Array(4 + blocks.length);
+  const v = blocks.length;
+  out[0] = (v >>> 24) & 0xff;
+  out[1] = (v >>> 16) & 0xff;
+  out[2] = (v >>> 8) & 0xff;
+  out[3] = v & 0xff;
+  out.set(blocks, 4);
+  return out;
+}
+
 /* ------------------------- paquets vers le client --------------------- */
 
 function pIdentification(serverName, motd, isOp) {
@@ -385,14 +400,23 @@ if (IS_NODE && require.main === module) {
 
   // --- monde (charge depuis le disque si present) ---
   let level = generateLevel(WORLD_SEED);
+  const WORLD_VOLUME = WORLD_X * WORLD_Y * WORLD_Z;
   try {
     if (fs.existsSync(SAVE_FILE)) {
       const saved = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
       if (saved.x === WORLD_X && saved.y === WORLD_Y && saved.z === WORLD_Z) {
         const raw = zlib.gunzipSync(Buffer.from(saved.data, 'base64'));
-        if (raw.length === WORLD_X * WORLD_Y * WORLD_Z) {
-          level.blocks = Uint8Array.from(raw);
+        let arr = null;
+        if (raw.length === 4 + WORLD_VOLUME && raw.readUInt32BE(0) === WORLD_VOLUME) {
+          arr = raw.subarray(4); // format avec en-tete
+        } else if (raw.length === WORLD_VOLUME) {
+          arr = raw; // ancien format sans en-tete (serveur v1.0.0)
+        }
+        if (arr) {
+          level.blocks = Uint8Array.from(arr);
           console.log('[srv] monde recharge depuis level.json');
+        } else {
+          console.log('[srv] sauvegarde incompatible, nouveau monde.');
         }
       }
     }
@@ -402,7 +426,7 @@ if (IS_NODE && require.main === module) {
 
   let gzippedLevel = null; // Uint8Array (mis en cache)
   function refreshLevelCache() {
-    gzippedLevel = Uint8Array.from(zlib.gzipSync(Buffer.from(level.blocks)));
+    gzippedLevel = Uint8Array.from(zlib.gzipSync(Buffer.from(levelPayload(level.blocks))));
   }
   refreshLevelCache();
 
@@ -410,7 +434,7 @@ if (IS_NODE && require.main === module) {
     try {
       fs.writeFileSync(SAVE_FILE, JSON.stringify({
         x: WORLD_X, y: WORLD_Y, z: WORLD_Z,
-        data: Buffer.from(zlib.gzipSync(Buffer.from(level.blocks))).toString('base64'),
+        data: Buffer.from(zlib.gzipSync(Buffer.from(levelPayload(level.blocks)))).toString('base64'),
       }));
       console.log('[srv] monde sauvegarde.');
     } catch (e) {

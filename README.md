@@ -77,6 +77,8 @@ Le monde est sauvegardé dans `level.json` toutes les 2 min (et à l'arrêt).
    Le serveur répond `0x00` (nom, MOTD, op) + `0x10` ExtInfo (0 extension).
 2. Le serveur envoie le monde : `0x02`, morceaux `0x03` (gzip découpé
    en blocs de 1024 octets), puis `0x04` (dimensions X, Y, Z).
-   Ordre des blocs : `index = (y * Z + z) * X + x` (vérifié dans ClassiCube).
+   Le contenu gzipé = **en-tête u32 big-endian (nombre de blocs) + blocs
+   bruts**. Ordre des blocs : `index = (y * Z + z) * X + x`
+   (vérifié dans ClassiCube).
 3. Apparition : `0x07` avec l'id `0xFF` pour soi-même, puis relais des
    positions (`0x08`/`0x09`/`0x0a`/`0x0b`), blocs (`0x06`) et chat (`0x0d`).
