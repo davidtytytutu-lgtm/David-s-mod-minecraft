@@ -1,0 +1,16 @@
+{
+  "name": "minecraft-classic-server",
+  "version": "1.0.0",
+  "description": "Petit serveur Minecraft Classic (protocole classique + WebSocket) pour le client web ClassiCube. Pret pour Render.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "license": "MIT"
+}
